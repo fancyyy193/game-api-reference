@@ -1,54 +1,65 @@
 import { guides } from './guides.js';
 import { wallet } from './wallet.js';
 import { endpoints } from './game-reference.js';
-
-const groups = {
-  guides: { en: 'Getting started', zh: '接入指南' },
-  players: { en: 'Members', zh: '会员' },
-  wallet: { en: 'Wallet', zh: '钱包' },
-  records: { en: 'Records', zh: '记录查询' },
-  catalog: { en: 'Game catalog', zh: '游戏目录' },
-  management: { en: 'Game management', zh: '游戏管理' },
-};
+import { renderEndpoint } from './endpoint-view.js';
 
 const copy = {
   en: {
-    brand: 'Game API Docs', home: 'Overview', skip: 'Skip to content', menu: 'Menu',
-    language: 'Documentation language', search: 'Search docs', navigation: 'Documentation',
-    noMatches: 'No matching pages.', onPage: 'On this page', copy: 'Copy', copied: 'Copied',
+    brand: 'Game API Docs', home: 'Home', skip: 'Skip to content', menu: 'Menu',
+    language: 'Documentation language', search: 'Search APIs and docs', searchHint: 'Name or URL',
+    navigation: 'Documentation', applications: 'Application', api: 'API', guides: 'Docs',
+    general: 'General API', opened: 'Open pages', details: 'Details', closeTab: 'Close tab',
+    closeTabs: 'Close all detail tabs', clearSearch: 'Reset navigation', expand: 'Expand APIs', collapse: 'Collapse APIs',
+    theme: 'Dark theme', noMatches: 'No matching pages.', copy: 'Copy', copied: 'Copied',
     copyError: 'Could not copy', request: 'Request parameters', requestExample: 'Example request',
-    response: 'Response fields', responseExample: 'Example response', field: 'Field',
+    response: 'Success response', responseExample: 'Example response', field: 'Field',
     type: 'Type', required: 'Required', description: 'Description', yes: 'Yes', no: 'No',
-    browse: 'Browse endpoints', quickstart: 'Quickstart', integration: 'Integration guide',
-    intro: 'Integrate member accounts, wallet transfers, and game launches. Find request parameters, response fields, and examples for each endpoint.',
-    examples: 'Examples use placeholder values.',
-    missing: 'Page not found', missingDetail: 'Choose a page from the navigation or return to the overview.',
+    examples: 'Examples use placeholder values.', statistics: 'Method statistics',
+    tags: 'Tags', authors: 'Authors', groups: 'Groups', name: 'Name', controller: 'Controller', empty: 'No data',
+    apiCount: 'API count', appCount: 'Applications', docsCount: 'Documents',
+    missing: 'Page not found', missingDetail: 'Choose a page from the navigation or return home.',
   },
   zh: {
-    brand: '游戏 API 文档', home: '概览', skip: '跳转至正文', menu: '目录',
-    language: '文档语言', search: '搜索文档', navigation: '文档目录',
-    noMatches: '未找到匹配的页面。', onPage: '本页目录', copy: '复制', copied: '已复制',
+    brand: '游戏 API 对接文档', home: '首页', skip: '跳转至正文', menu: '目录',
+    language: '文档语言', search: '搜索接口和文档', searchHint: '名称 URL',
+    navigation: '文档目录', applications: '应用', api: '接口', guides: '文档',
+    general: '通用接口', opened: '打开的页面', details: '详情', closeTab: '关闭标签页',
+    closeTabs: '关闭所有详情标签页', clearSearch: '重置导航', expand: '展开接口', collapse: '收起接口',
+    theme: '深色主题', noMatches: '未找到匹配的页面。', copy: '复制', copied: '已复制',
     copyError: '无法复制', request: '请求参数', requestExample: '请求示例',
-    response: '响应字段', responseExample: '响应示例', field: '字段',
+    response: '成功响应', responseExample: '响应示例', field: '字段名',
     type: '类型', required: '必填', description: '说明', yes: '是', no: '否',
-    browse: '浏览接口', quickstart: '快速开始', integration: '接入流程',
-    intro: '接入会员账户、钱包转账和游戏启动功能。每个接口均提供请求参数、响应字段和示例。',
-    examples: '示例使用占位值。',
-    missing: '页面未找到', missingDetail: '请从目录选择页面，或返回文档概览。',
+    examples: '示例使用占位值。', statistics: '类型统计',
+    tags: '标签', authors: '作者', groups: '分组', name: '名称', controller: '控制器', empty: '暂无数据',
+    apiCount: 'API数量', appCount: '应用数', docsCount: '文档数量',
+    missing: '页面未找到', missingDetail: '请从目录选择页面，或返回首页。',
   },
 };
 
-const pages = [...guides, ...wallet, ...endpoints];
-const pageById = new Map(pages.map(page => [page.id, page]));
+const byId = new Map([...guides, ...wallet, ...endpoints].map(page => [page.id, page]));
+const apiPages = [
+  'register', 'login', 'balance', 'deposit', 'withdrawal', 'orderstatus', 'orderrecord', 'gamerecord',
+  'credit', 'api_code_list', 'api_code_game', 'gamelist', 'get_rtp', 'edit_rtp', 'result',
+].map(id => byId.get(id));
+const guidePages = [
+  'provider-codes', 'currency-codes', 'device-types', 'game-categories', 'language-codes',
+  'bet-status', 'quickstart', 'integration',
+].map(id => byId.get(id));
 const get = id => document.getElementById(id);
 const layout = get('layout');
 const sidebar = get('sidebar');
 const navigation = get('navigation');
 const content = get('content');
-const toc = get('toc');
 const search = get('search');
 const menuToggle = get('menu-toggle');
 const languagePicker = get('language');
+const themeToggle = get('theme-toggle');
+const pageTabs = get('page-tabs');
+const modes = [...document.querySelectorAll('[data-mode]')];
+const openPages = new Map();
+let mode = 'api';
+let apiExpanded = false;
+let detailPlaceholder = true;
 let route;
 let labels;
 
@@ -63,6 +74,15 @@ function translated(value) {
   return typeof value === 'string' ? value : value[route.lang];
 }
 
+function preference(name, value) {
+  try {
+    if (value === undefined) return localStorage.getItem(name);
+    localStorage.setItem(name, value);
+  } catch {
+    return null;
+  }
+}
+
 function href(id, lang = route.lang, section = '') {
   return '#/' + lang + '/' + id + (section ? '/' + section : '');
 }
@@ -72,15 +92,14 @@ function readRoute() {
   if (location.hash.startsWith('#/') && Object.hasOwn(copy, lang)) {
     return { lang, id: id || 'home', section: section || '' };
   }
-  let saved;
-  try { saved = localStorage.getItem('docs-language'); } catch {}
-  return { lang: saved === 'zh' ? 'zh' : 'en', id: 'home', section: '' };
+  return { lang: preference('docs-language') === 'en' ? 'en' : 'zh', id: 'home', section: '' };
 }
 
 function navLink(page) {
   const link = element('a', { class: 'nav-item', href: href(page.id) });
   if (page.id === route.id) link.setAttribute('aria-current', 'page');
   if (page.method) link.append(element('span', { class: 'nav-badge' }, page.method));
+  else link.append(element('span', { class: 'doc-icon', 'aria-hidden': 'true' }));
   link.append(translated(page.title));
   return element('li', {}, link);
 }
@@ -91,23 +110,43 @@ function matches(page, terms) {
   return terms.every(term => haystack.includes(term));
 }
 
+function menuButton(id, label) {
+  const button = get(id);
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+
+function apiDirectory(items, query) {
+  const group = element('details', { class: 'nav-group' },
+    element('summary', {}, element('span', { class: 'group-icon', 'aria-hidden': 'true' }, '©'), labels.general),
+    element('ul', { class: 'nav-list' }, ...items.map(navLink)),
+  );
+  group.open = apiExpanded || Boolean(query);
+  group.addEventListener('toggle', () => {
+    if (!group.isConnected) return;
+    if (!search.value.trim()) apiExpanded = group.open;
+    menuButton('toggle-directory', group.open ? labels.collapse : labels.expand);
+    get('toggle-directory').firstElementChild.textContent = group.open ? '⌃' : '⌄';
+  });
+  return group;
+}
+
 function renderNavigation() {
   const query = search.value.trim().toLowerCase();
   const terms = query ? query.split(/\s+/) : [];
-  const sections = [];
-  let count = 0;
-  for (const [group, heading] of Object.entries(groups)) {
-    const items = pages.filter(page => page.group === group && matches(page, terms)).map(navLink);
-    count += items.length;
-    if (group === 'guides' && !query) items.unshift(navLink({ id: 'home', title: labels.home }));
-    if (!items.length) continue;
-    sections.push(element('section', { class: 'nav-group' },
-      element('h2', {}, translated(heading)),
-      element('ul', { class: 'nav-list' }, ...items),
-    ));
-  }
-  if (!sections.length) sections.push(element('p', { class: 'empty' }, labels.noMatches));
-  navigation.replaceChildren(...sections);
+  const apis = mode === 'api' || query ? apiPages.filter(page => matches(page, terms)) : [];
+  const docs = mode === 'guides' || query ? guidePages.filter(page => matches(page, terms)) : [];
+  const entries = [];
+  if (apis.length) entries.push(apiDirectory(apis, query));
+  if (docs.length) entries.push(element('ul', { class: 'nav-list docs-list' }, ...docs.map(navLink)));
+  if (!entries.length) entries.push(element('p', { class: 'empty' }, labels.noMatches));
+  navigation.replaceChildren(...entries);
+  for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  menuButton('toggle-directory', apiExpanded || query ? labels.collapse : labels.expand);
+  get('toggle-directory').firstElementChild.textContent = apiExpanded || query ? '⌃' : '⌄';
+  get('toggle-directory').hidden = !apis.length || Boolean(query);
+  get('reset-search').hidden = mode !== 'api' && !query;
+  const count = apis.length + docs.length;
   get('search-message').textContent = query
     ? route.lang === 'zh' ? '找到 ' + count + ' 个页面。' : count + ' matching pages.'
     : '';
@@ -120,18 +159,6 @@ function dataTable(headers, rows) {
       element('tbody', {}, ...rows.map(row => element('tr', {}, ...row.map(value => element('td', {}, value))))),
     ),
   );
-}
-
-function fieldTable(fields, isRequest) {
-  const headers = isRequest ? [labels.field, labels.type, labels.required, labels.description]
-    : [labels.field, labels.type, labels.description];
-  const rows = fields.map(([name, type, required, zh, en]) => {
-    const row = [element('code', {}, name), type];
-    if (isRequest) row.push(required ? labels.yes : labels.no);
-    row.push(route.lang === 'zh' ? zh : en);
-    return row;
-  });
-  return dataTable(headers, rows);
 }
 
 function codeBlock(label, text) {
@@ -158,6 +185,7 @@ const exampleValues = {
   account: 'MERCHANT_ID', api_key: 'YOUR_API_KEY', username: 'member_example',
   password: 'MEMBER_PASSWORD', currency: 'USD', api_code: 'PROVIDER_CODE',
   amount: '25', transferno: 'ORDER-EXAMPLE-0001', order: 'ORDER-EXAMPLE-0001', type: 'IN',
+  start_at: '1700000000', end_at: '1700003600', rtp: '85', rowid: 'record_example',
 };
 
 function requestExample(page) {
@@ -177,35 +205,63 @@ function section(id, title, ...children) {
   );
 }
 
-function breadcrumbs(page) {
-  return element('nav', { class: 'breadcrumbs', 'aria-label': labels.navigation },
-    element('a', { href: href('home') }, labels.home),
-    element('span', { 'aria-hidden': 'true' }, '/'),
-    element('span', {}, translated(groups[page.group])),
+function changeMode(nextMode, expand = false) {
+  mode = nextMode;
+  if (expand && nextMode === 'api') apiExpanded = true;
+  search.value = '';
+  renderNavigation();
+}
+
+function statCard(kind, value, title, destination) {
+  const card = element(destination ? 'button' : 'div',
+    destination ? { class: 'stat-card', type: 'button' } : { class: 'stat-card' },
+    element('span', { class: 'stat-badge', 'data-kind': kind }, kind.toUpperCase()),
+    element('span', { class: 'stat-data' },
+      element('span', { class: 'stat-value' }, value),
+      element('span', { class: 'stat-label' }, title),
+    ),
+  );
+  if (destination) card.addEventListener('click', () => {
+    changeMode(destination, true);
+    if (getComputedStyle(sidebar).display === 'none') setMenu(true);
+  });
+  return card;
+}
+
+function emptyPanel() {
+  return element('div', { class: 'dashboard-empty' },
+    element('span', { class: 'empty-icon', 'aria-hidden': 'true' }),
+    element('span', {}, labels.empty),
   );
 }
 
+function dashboardCard(kind, title, body) {
+  return element('section', { class: 'dashboard-card dashboard-' + kind }, element('h2', {}, title), body);
+}
+
 function overview() {
-  const referenceGroups = Object.keys(groups).filter(group => group !== 'guides');
-  const cards = referenceGroups.map(group => {
-    const items = pages.filter(page => page.group === group);
-    return element('section', { class: 'overview-card' },
-      element('h3', {}, translated(groups[group])),
-      element('ul', { class: 'endpoint-links' }, ...items.map(page => element('li', {},
-        element('a', { href: href(page.id) }, translated(page.title)),
-      ))),
-    );
-  });
+  const chart = element('div', { class: 'type-chart' },
+    element('span', { class: 'type-bar' }, 'POST'),
+    element('span', { class: 'type-count' }, String(apiPages.length)),
+  );
+  const groupTable = element('table', {},
+    element('thead', {}, element('tr', {}, ...[labels.name, labels.controller, labels.api]
+      .map(label => element('th', { scope: 'col' }, label)))),
+    element('tbody', {}, element('tr', {}, element('td', { colspan: '3' }, labels.empty))),
+  );
   return [
-    element('div', { class: 'hero' },
-      element('h1', {}, labels.brand),
-      element('p', { class: 'lede' }, labels.intro),
-      element('div', { class: 'hero-actions' },
-        element('a', { href: href('quickstart') }, labels.quickstart),
-        element('a', { href: href('integration') }, labels.integration),
+    element('h1', {}, labels.brand),
+    element('div', { class: 'dashboard' },
+      element('div', { class: 'dashboard-stats' },
+        statCard('app', '1', labels.appCount),
+        statCard('api', String(apiPages.length), labels.apiCount, 'api'),
+        statCard('docs', String(guides.length), labels.docsCount, 'guides'),
       ),
+      dashboardCard('types', labels.statistics, chart),
+      dashboardCard('tags', labels.tags, emptyPanel()),
+      dashboardCard('authors', labels.authors, emptyPanel()),
+      dashboardCard('groups', labels.groups, groupTable),
     ),
-    section('endpoints', labels.browse, element('div', { class: 'overview-grid' }, ...cards)),
   ];
 }
 
@@ -220,61 +276,63 @@ function guide(page) {
   });
 }
 
-function endpoint(page) {
-  const blocks = [
-    element('div', { class: 'endpoint' },
-      element('span', { class: 'method' }, page.method),
-      element('code', { class: 'endpoint-path' }, page.path),
-    ),
-    section('request-parameters', labels.request, fieldTable(page.fields, true)),
-    section('request-example', labels.requestExample, codeBlock('cURL', requestExample(page))),
-  ];
-  if (page.responseFields.length) {
-    blocks.push(section('response-fields', labels.response, fieldTable(page.responseFields, false)));
-  }
-  if (page.example !== undefined) {
-    blocks.push(section('response-example', labels.responseExample,
-      codeBlock('JSON', JSON.stringify(page.example, null, 2))));
-  }
-  for (const note of page.notes ?? []) {
-    blocks.push(element('p', { class: 'callout' }, translated(note)));
-  }
-  blocks.push(element('footer', { class: 'page-footer' }, labels.examples));
-  return blocks;
-}
-
-function renderPage() {
-  const page = pageById.get(route.id);
+function renderPage(page) {
   if (page) {
     document.title = translated(page.title) + ' · ' + labels.brand;
-    content.replaceChildren(
-      breadcrumbs(page),
-      element('h1', {}, translated(page.title)),
-      element('p', { class: 'lede' }, translated(page.description)),
-      ...(page.method ? endpoint(page) : guide(page)),
-    );
+    const body = page.method
+      ? renderEndpoint(page, { labels, lang: route.lang, element, section, dataTable, codeBlock, requestExample, href })
+      : [element('p', { class: 'lede' }, translated(page.description)), ...guide(page)];
+    content.dataset.page = page.method ? 'api' : 'guide';
+    content.replaceChildren(element('h1', {}, translated(page.title)),
+      ...(page.method ? [element('p', { class: 'sr-only' }, translated(page.description))] : []), ...body);
   } else if (route.id === 'home') {
     document.title = labels.brand;
+    content.dataset.page = 'home';
     content.replaceChildren(...overview());
   } else {
     document.title = labels.missing + ' · ' + labels.brand;
+    content.dataset.page = 'missing';
     content.replaceChildren(
       element('h1', {}, labels.missing),
-      element('p', { class: 'lede' }, labels.missingDetail),
+      element('p', {}, labels.missingDetail),
       element('p', {}, element('a', { href: href('home') }, labels.home)),
     );
   }
+}
 
-  const sections = [...content.querySelectorAll('section > h2[id]')];
-  toc.hidden = !sections.length;
-  toc.replaceChildren(
-    element('h2', {}, labels.onPage),
-    element('ul', {}, ...sections.map(heading => {
-      const link = element('a', { href: href(route.id, route.lang, heading.id), class: 'toc-link' }, heading.textContent);
-      if (heading.id === route.section) link.setAttribute('aria-current', 'location');
-      return element('li', {}, link);
-    })),
-  );
+function tab(id, title, { closable = true, placeholder = false } = {}) {
+  const wrapper = element('div', { class: 'page-tab' });
+  const link = placeholder
+    ? element('span', { class: 'tab-label' }, title)
+    : element('a', { class: 'tab-label', href: href(id, route.lang, openPages.get(id) ?? '') }, title);
+  if (id === route.id) link.setAttribute('aria-current', 'page');
+  wrapper.append(link);
+  if (closable) {
+    const close = element('button', {
+      type: 'button', class: 'tab-close', 'aria-label': labels.closeTab + ' — ' + title, title: labels.closeTab,
+    }, '×');
+    close.addEventListener('click', () => {
+      if (placeholder) detailPlaceholder = false;
+      else openPages.delete(id);
+      if (id === route.id) navigate([...openPages.keys()].at(-1) ?? 'home');
+      else renderPageTabs();
+    });
+    wrapper.append(close);
+  }
+  return wrapper;
+}
+
+function renderPageTabs() {
+  const tabs = [tab('home', labels.home, { closable: false })];
+  if (detailPlaceholder) tabs.push(tab('', labels.details, { placeholder: true }));
+  for (const id of openPages.keys()) tabs.push(tab(id, translated(byId.get(id).title)));
+  pageTabs.replaceChildren(...tabs);
+  const activeTab = pageTabs.querySelector('[aria-current]')?.parentElement;
+  if (activeTab) activeTab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function navigate(id) {
+  location.hash = href(id, route.lang, openPages.get(id) ?? '');
 }
 
 function setMenu(open) {
@@ -282,43 +340,75 @@ function setMenu(open) {
   menuToggle.setAttribute('aria-expanded', String(open));
 }
 
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  get('theme-icon').textContent = dark ? '☾' : '☀';
+  preference('docs-theme', dark ? 'dark' : 'light');
+}
+
 function render() {
-  const previous = route;
   route = readRoute();
   labels = copy[route.lang];
+  const page = byId.get(route.id);
   document.documentElement.lang = route.lang === 'zh' ? 'zh-CN' : 'en';
-  try { localStorage.setItem('docs-language', route.lang); } catch {}
+  preference('docs-language', route.lang);
+  if (page) {
+    mode = page.method ? 'api' : 'guides';
+    if (page.method) apiExpanded = true;
+    openPages.set(route.id, route.section);
+  }
   get('brand').href = href('home');
   get('brand-title').textContent = labels.brand;
+  get('project').options[0].textContent = labels.brand;
+  get('project').setAttribute('aria-label', labels.applications);
   document.querySelector('.skip-link').textContent = labels.skip;
-  menuToggle.textContent = labels.menu;
-  languagePicker.setAttribute('aria-label', labels.language);
-  for (const link of languagePicker.querySelectorAll('a')) {
-    link.href = href(route.id, link.dataset.lang, route.section);
-    if (link.dataset.lang === route.lang) link.setAttribute('aria-current', 'true');
-    else link.removeAttribute('aria-current');
-  }
-  search.placeholder = labels.search;
-  get('search-label').textContent = labels.search;
+  menuToggle.setAttribute('aria-label', labels.menu);
+  get('language-label').textContent = labels.language;
+  languagePicker.value = route.lang;
+  themeToggle.setAttribute('aria-label', labels.theme);
+  themeToggle.title = labels.theme;
+  for (const button of modes) button.textContent = labels[button.dataset.mode];
   navigation.setAttribute('aria-label', labels.navigation);
-  toc.setAttribute('aria-label', labels.onPage);
-  if (previous?.id !== route.id || previous?.lang !== route.lang) search.value = '';
+  pageTabs.setAttribute('aria-label', labels.opened);
+  menuButton('close-tabs', labels.closeTabs);
+  menuButton('reset-search', labels.clearSearch);
+  search.placeholder = labels.searchHint;
+  get('search-label').textContent = labels.search;
+  search.value = '';
   setMenu(false);
   renderNavigation();
-  renderPage();
+  renderPage(page);
+  renderPageTabs();
   const target = route.section && document.getElementById(route.section);
-  if (target) target.scrollIntoView();
+  if (target) target.scrollIntoView({ block: 'start' });
   else window.scrollTo(0, 0);
 }
 
+for (const button of modes) button.addEventListener('click', () => changeMode(button.dataset.mode));
+get('toggle-directory').addEventListener('click', () => {
+  const group = navigation.querySelector('.nav-group');
+  if (group) group.open = !group.open;
+});
+get('close-tabs').addEventListener('click', () => {
+  openPages.clear();
+  detailPlaceholder = false;
+  if (route.id === 'home') renderPageTabs();
+  else navigate('home');
+});
+get('reset-search').addEventListener('click', () => {
+  apiExpanded = Boolean(byId.get(route.id)?.method);
+  changeMode(mode);
+});
+languagePicker.addEventListener('change', () => { location.hash = href(route.id, languagePicker.value, route.section); });
+themeToggle.addEventListener('click', () => setTheme(themeToggle.getAttribute('aria-pressed') === 'false'));
 search.addEventListener('input', renderNavigation);
 search.addEventListener('keydown', event => {
   if (event.key === 'Enter') navigation.querySelector('.nav-item')?.click();
 });
 menuToggle.addEventListener('click', () => setMenu(!layout.hasAttribute('data-menu-open')));
 navigation.addEventListener('click', event => {
-  const link = event.target.closest('.nav-item');
-  if (!link) return;
+  if (!event.target.closest('.nav-item') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   setMenu(false);
   requestAnimationFrame(() => content.focus({ preventScroll: true }));
 });
@@ -340,4 +430,5 @@ document.addEventListener('keydown', event => {
   }
 });
 window.addEventListener('hashchange', render);
+setTheme(preference('docs-theme') === 'dark');
 render();
